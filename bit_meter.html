@@ -14,6 +14,7 @@
 //Joon is testing commit+push
 
 <style>
+/* Theme colors and font stacks live here so the whole page can switch appearance consistently. */
 /* Layout: a writing sheet on the left with the choice row under it (as in the paper sketch),
    the plan and meter on the right, and a full-width bit strip that reads like the text itself. */
 :root {
@@ -46,6 +47,7 @@
   --ghost: #5f697b; --typed: #7d93ff; --chose: #3cc6ad; --ai: #e2a948; --gen: #f0738a; --steer: #a68cf2; --focus: #7d93ff;
   color-scheme: dark;
 }
+/* Shared defaults keep controls and text readable without repeating the same rules per section. */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { background: var(--bg); color: var(--ink); }
@@ -108,6 +110,7 @@ select, input[type="text"], input[type="url"] {
 @media (max-width: 1100px) { .grid.chat-open { grid-template-columns: minmax(0, 1fr) 320px; } .grid.chat-open .chat { grid-column: 1 / -1; order: -1; } }
 @media (max-width: 860px) { .grid.chat-open { grid-template-columns: minmax(0, 1fr); } }
 
+/* The visible document is custom-rendered; the tiny textarea below is the actual keyboard input target. */
 .writer { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .sheet {
   position: relative; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px;
@@ -134,6 +137,7 @@ select, input[type="text"], input[type="url"] {
   position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; overflow: hidden;
 }
 
+/* Status pills explain the current suggestion state; slots are the clickable candidate choices. */
 .status { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; color: var(--muted); font-size: 0.86rem; min-height: 1.5em; }
 .pill {
   display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-weight: 500;
@@ -166,6 +170,7 @@ kbd {
   border-radius: 4px; padding: 0 5px; background: var(--sheet); color: var(--ink);
 }
 
+/* The right-hand panels hold the plan, aggregate meter, and per-piece information chart. */
 .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .panel { background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .panel textarea {
@@ -186,6 +191,7 @@ dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
 dl.kv .sep { grid-column: 1 / -1; border-top: 1px solid var(--line); }
 
+/* The strip chart draws one bar per visible text fragment; darker height is the writer's share. */
 .strip-wrap { display: flex; flex-direction: column; gap: 10px; }
 .strip-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; justify-content: space-between; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--muted); }
@@ -249,7 +255,9 @@ pre.log {
 .nv td { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 </style>
 
+<!-- Page structure: header and connection status, writing/chat workspace, plan and meter, then settings and logs. -->
 <div class="wrap" id="app">
+  <!-- Global controls change the writing condition, open chat, or start a fresh session. -->
   <header class="top">
     <div class="brand">
       <h1>Thoughtful Writing Bit Meter</h1>
@@ -268,12 +276,15 @@ pre.log {
     </div>
   </header>
 
+  <!-- Connection status is updated by the JavaScript server-connection flow. -->
   <div class="note" id="connNote">
     <span id="connMsg">Connecting to the class server…</span>
     <button class="primary" id="retryBtn" type="button" hidden>Try again</button>
   </div>
 
+  <!-- The main workspace places chat and writing beside the plan and aggregate meter. -->
   <main class="grid" id="grid">
+    <!-- Chat is hidden until opened; its messages also become context for suggestions and scoring. -->
     <aside class="chat" aria-label="Chat">
       <div class="chat-head">
         <h2>Chat</h2>
@@ -286,6 +297,7 @@ pre.log {
       </form>
       <p class="chat-note">The model sees this conversation before your plan, so it shapes the suggestions and the bit scores.</p>
     </aside>
+    <!-- The visible document is rendered in #doc; #cap captures keyboard input for it. -->
     <section class="writer" aria-label="Writing area">
       <div class="sheet" id="sheet">
         <div class="doc" id="doc" aria-live="off"></div>
@@ -302,6 +314,7 @@ pre.log {
       </p>
     </section>
 
+    <!-- The plan is scored separately; the meter combines text, plan, and optionally chat bits. -->
     <aside class="side">
       <section class="panel">
         <h2><label for="notes">Your plan</label></h2>
@@ -326,6 +339,7 @@ pre.log {
     </aside>
   </main>
 
+  <!-- One bar per visible text fragment shows model surprisal and the credited human portion. -->
   <section class="panel strip-wrap" aria-label="Bits per word">
     <div class="strip-head">
       <h2>Bits per word</h2>
@@ -345,6 +359,7 @@ pre.log {
     </div>
   </section>
 
+  <!-- Settings are collapsible so they do not crowd the writing workspace. -->
   <details class="panel" id="settings">
     <summary>Settings</summary>
     <div class="settings-grid">
@@ -381,6 +396,7 @@ pre.log {
     </div>
   </details>
 
+  <!-- In-page explanation of the attribution rules and the session's score export. -->
   <details class="panel">
     <summary>How bits are counted</summary>
     <div class="prose">
@@ -420,6 +436,12 @@ pre.log {
 <script src="config.js"></script>
 <script>
 "use strict";
+/*
+ * Beginner's map:
+ * - S is the live session state (draft fragments, chat, plan, settings, and scores).
+ * - User actions update S; refresh/scheduleScore request model results; render() redraws the page.
+ * - Model surprisal is stored as bits, then attributed to the writer or model by each fragment's source.
+ */
 /* ================= Helpers ================= */
 const PARA = "\u00b6";
 const normOf = u => { if (u === "\n") return PARA; const t = u.trim().toLowerCase().replace(/\u2019/g, "'"); return t || PARA; };
@@ -428,8 +450,10 @@ const bitsOf = p => -LOG2(Math.max(p, 1e-12));
 
 /* ================= State ================= */
 const S = {
+  // Committed text fragments carry source and score metadata; buffer holds the unfinished input fragment.
   units: [], buffer: "", pendingKeys: 0, keystrokes: 0, events: [],
   startT: null, lastT: null, startedAt: new Date().toISOString(),
+  // Plan and chat are model context as well as separately counted human/AI contributions.
   mode: "assist", notes: "", noteBits: 0, nm: null, notesHistory: [], measuring: false, measureErr: null,
   // Earlier chat turns, sent to the model before the plan. Each is {role: "user" | "assistant", content}.
   // Simon: the chat box can fill this; predictions and bit scoring both read it.
@@ -437,8 +461,10 @@ const S = {
   sugg: null, hidden: false, err: null, warn: "", connected: false, connecting: false,
   settings: { thr: 2.5, ghostMax: 6, k: 5, words: 1, pickKeys: "alt", showSrc: true, url: "https://llm.thoughtful-ai.com", model: "" },
 };
+// Embedded previews cannot always reach the external model service, so connection messages differ there.
 const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+// Keep a timestamped event trail for the downloadable session log.
 const logEv = (e, extra) => S.events.push(Object.assign({ t: Math.round(now()), e }, extra || {}));
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
 const ALT = IS_MAC ? "⌥" : "Alt+";
@@ -447,6 +473,7 @@ function markKey() {
   S.keystrokes++; S.pendingKeys++;
   const t = now(); if (S.startT === null) S.startT = t; S.lastT = t;
 }
+// Units contain committed text; draftText also includes the characters in the not-yet-committed buffer.
 const docText = (units = S.units) => units.map(u => u.text).join("");
 const draftText = () => docText() + S.buffer;
 const isVisibleUnit = u => u.text.trim() !== "" || u.text === "\n";
@@ -458,7 +485,9 @@ const ctxNorms = (units = S.units) => {
 // Split text into word-sized pieces without losing any characters.
 const PIECE_RE = /\n|[ \t]*[A-Za-z0-9][A-Za-z0-9'’-]*|[ \t]*[^\sA-Za-z0-9]|[ \t]+/g;
 const pieces = s => s.match(PIECE_RE) || [];
+// Score responses contain one bits value per model token; this helper totals a whole message or text.
 const sumBits = toks => toks.reduce((a, t) => a + t.bits, 0);
+// Entropy measures uncertainty across candidate choices; it is not the surprisal score of written text.
 function entropyOf(items) {
   const ps = items.map(o => o.prob || 0), s = ps.reduce((a, b) => a + b, 0);
   if (!s) return 0;
@@ -480,6 +509,7 @@ function entropyOf(items) {
 // A newer request in the same session supersedes older ones (HTTP 409), which we treat as an abort.
 const SESSION = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Math.random()).slice(2);
 const baseUrl = () => S.settings.url.replace(/\/+$/, "");
+// Requests sent through this helper share JSON/error handling; AbortSignal lets newer work cancel older calls.
 async function enginePost(path, body, signal) {
   const res = await fetch(baseUrl() + path, {
     method: "POST", credentials: "omit", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body), signal,
@@ -494,6 +524,7 @@ function makeCache(limit) {
   const get = (key, fn) => {
     key = S.settings.url + "|" + key;
     if (!map.has(key)) {
+      // Cache the in-flight promise too, so identical requests made together share one network call.
       const promise = fn();
       promise.catch(() => { if (map.get(key) === promise) map.delete(key); });
       map.set(key, promise);
@@ -511,7 +542,7 @@ const PLACEHOLDER = "XYZZYPLACEHOLDER";
 function enginePrefix(history, role) {
   return prefixCache(JSON.stringify([role, history]), async () => {
     if (role === "assistant") return (await enginePost("/v1/template", { messages: history, add_generation_prompt: true, enable_thinking: false })).prompt;
-    // A user turn has no generation prompt, so render the turn with a placeholder and cut there.
+    // For a user turn, render a placeholder message and keep only the prompt before its content.
     const { prompt } = await enginePost("/v1/template", { messages: [...history, { role, content: PLACEHOLDER }], add_generation_prompt: false, enable_thinking: false });
     const cut = prompt.lastIndexOf(PLACEHOLDER);
     if (cut === -1) throw new Error("Couldn't find the start of the message in the chat template");
@@ -536,11 +567,13 @@ const messagesFor = (draft, notes = S.notes) => [...historyFor(notes), { role: "
 // Bits of each token of `text` given `prompt`, as [{at, bits}], where `at` is the offset in `text` of
 // the token's first non-space character (so " Car" belongs to "C"). The engine's token texts
 // concatenate to `text`. Scores use their own session so they don't supersede predictions.
+// The server returns log probabilities; dividing by ln(2) converts natural-log values to base-2 bits.
 async function scoreText(prompt, text, signal, session = SESSION + ":score") {
   if (!text) return [];
   const { tokens } = await enginePost("/v1/score", { session, prompt, text }, signal);
   const out = []; let pos = 0;
   for (const t of tokens) {
+    // Keep the score's text offset, skipping leading spaces so it can later be assigned to a fragment.
     const lead = t.text.length - t.text.trimStart().length;
     out.push({ at: lead < t.text.length ? pos + lead : pos, bits: -t.logprob / Math.LN2 });
     pos += t.text.length;
@@ -548,6 +581,7 @@ async function scoreText(prompt, text, signal, session = SESSION + ":score") {
   return out;
 }
 const scoreCached = (prompt, text) => scoreCache(JSON.stringify([prompt, text]), () => scoreText(prompt, text));
+// Only the writer's notes are scored; the fixed request wording is context, not a counted contribution.
 const planBits = async (notes, turns = chatTurns()) =>
   notes ? sumBits(await scoreCached((await enginePrefix(turns, "user")) + REQUEST_HEAD, notes)) : 0;
 
@@ -585,6 +619,7 @@ function unitSuggestions(continuations, words) {
     const whole = completeWords(t, words);
     const unit = whole === null ? { text: firstWords(t, words), complete: false } : { text: whole, complete: true };
     if (!unit.text.trim()) continue;
+    // Different model paths can lead to the same visible choice, so combine their probabilities.
     const u = units.get(unit.text) || { text: unit.text, prob: 0, complete: false };
     u.prob += prob;
     u.complete = u.complete || unit.complete || !!done;
@@ -595,6 +630,7 @@ function unitSuggestions(continuations, words) {
 }
 // While waiting for the server, what the last answer implies for the characters typed since.
 function narrow({ continuations }, extra) {
+  // Reuse the last response while the user types: keep continuations matching the new character prefix.
   continuations = continuations.filter(c => !c.replace);
   const matching = continuations.filter(c => c.text.length > extra.length && c.text.startsWith(extra));
   const seen = continuations.reduce((sum, c) => sum + c.prob, 0);
@@ -605,9 +641,11 @@ let lastAnswer = null;  // {prompt, words, draft, continuations}
 async function engineSuggest(draft, signal, onEarly) {
   const t0 = now(), partial = S.buffer.trim() !== "", words = S.settings.words;
   const prompt = await enginePrefix(historyFor(), "assistant");
+  // Keep the response shape consistent for both locally narrowed and freshly fetched suggestions.
   const pack = (items, prefixMass) => ({ draft, items, H: entropyOf(items), ghost: partial && items[0] ? items[0].text : "", prefixMass, ms: now() - t0 });
   const last = lastAnswer;
   if (last && last.prompt === prompt && last.words === words && draft.length > last.draft.length && draft.startsWith(last.draft)) {
+    // Show a quick local estimate while the server calculates suggestions for the updated draft.
     const local = unitSuggestions(narrow(last, draft.slice(last.draft.length)), words);
     if (local.length) onEarly(pack(local, null));
   }
@@ -618,6 +656,7 @@ async function engineSuggest(draft, signal, onEarly) {
   out.warning = res.unresolved > 0.05 ? "Some ways of reading the last word weren't explored, so probabilities may be a little high." : "";
   out.serverMs = res.stats && res.stats.total_ms;
   // Grey text: when the model is confident, the likeliest continuation, up to ghostMax words (our addition).
+  // Otherwise the UI presents the top alternatives as a choice fork when entropy reaches the threshold.
   if (!partial && out.items.length && out.H < S.settings.thr) {
     const g = await enginePost("/v1/continuations", { session: SESSION, prompt, text: draft, units: 1, time_ms: 150, stop: wordUnitPattern(S.settings.ghostMax) }, signal);
     const top = g.continuations.filter(c => !c.replace)[0];
@@ -637,6 +676,7 @@ async function engineConnect() {
 // Chat replies — Simon. Uses DeepSeek through Open WebUI when config.js provides a key,
 // otherwise Qwen on the writing engine. The engine has no chat-completions route, so the reply is
 // generated from the chat template (thinking off) through its vLLM-compatible /v1/completions.
+// This generates the reply; scheduleScore later scores the saved chat turns separately.
 async function chatReply(messages) {
   const t0 = now();
   const cfg = (typeof window !== "undefined" && window.DEEPSEEK_CONFIG) || null;
@@ -679,6 +719,7 @@ async function chatReply(messages) {
 // Model bits come from scoring the whole text; human bits depend on how each piece got in.
 // typed: all of its bits. chose / accepted / generated: the claim recorded when it was added
 // (choice + prefix bits, prefix bits, or 0), capped at the bits of everything added in that step.
+// Each unit keeps both values: bits is model surprisal; hbits is the part credited to the writer.
 function applyHuman() {
   const groups = new Map();
   for (const u of S.units) {
@@ -689,11 +730,13 @@ function applyHuman() {
   for (const gg of groups.values()) {
     const pending = gg.some(u => u.bits == null);
     const total = gg.reduce((a, u) => a + (u.bits || 0), 0);
+    // A multi-piece choice/acceptance is one action: store its credit on the first piece only.
     gg.forEach((u, i) => { u.hbits = pending ? null : i === 0 ? Math.min(gg[0].claim || 0, total) : 0; });
   }
 }
 function assignBits(toks) {
   let pos = 0;
+  // Build each fragment's start offset so token scores can be mapped back to the visible document.
   const starts = S.units.map(u => { const s = pos; pos += u.text.length; return s; });
   S.units.forEach(u => { u.bits = 0; });
   let j = 0;
@@ -715,21 +758,25 @@ function assignBits(toks) {
    once, in the reply, as AI bits. Chat turns and the plan are cached, so a keystroke only
    rescores the draft. */
 let scoreTimer = null, scoreCtl = null;
+// Re-score after edits, but debounce rapid changes and cancel requests for an older draft.
 function scheduleScore() {
   if (!S.connected) return;
   clearTimeout(scoreTimer); if (scoreCtl) scoreCtl.abort();
   scoreTimer = setTimeout(async () => {
+    // Snapshot the inputs; if they change while requests are in flight, discard this result and retry.
     const text = docText(), notes = S.notes.trim(), turns = chatTurns(), key = JSON.stringify(historyFor());
     if (!text && !notes && !turns.length) { S.split = null; render(); return; }
     const ctl = scoreCtl = new AbortController();
     try {
       const split = { writer: 0, assistant: 0, plan: 0, turns: turns.map(m => ({ role: m.role, bits: 0, chars: m.content.length })) };
       for (let i = 0; i < turns.length; i++) {
+        // Score each chat message against only the earlier turns, then total by speaker.
         const b = sumBits(await scoreCached(await enginePrefix(turns.slice(0, i), turns[i].role), turns[i].content));
         split.turns[i].bits = b;
         split[turns[i].role === "user" ? "writer" : "assistant"] += b;
       }
       split.plan = await planBits(notes, turns);
+      // Score the draft after the chat and plan context, then assign its token scores to source units.
       const toks = await scoreText(await enginePrefix(historyFor(), "assistant"), text, ctl.signal);
       if (ctl.signal.aborted) return;
       if (docText() !== text || JSON.stringify(historyFor()) !== key) { scheduleScore(); return; }
@@ -749,6 +796,7 @@ async function measureNotes() {
   if (!S.connected) throw new Error("Not connected to the model server yet.");
   // One at a time, in their own session: requests in the same session supersede each other.
   const session = SESSION + ":measure";
+  // Compare identical draft text under two prompts to estimate how much information the plan saved.
   const without = sumBits(await scoreText(await enginePrefix(historyFor(""), "assistant"), text, null, session));
   const withN = sumBits(await scoreText(await enginePrefix(historyFor(notes), "assistant"), text, null, session));
   const nBits = await planBits(notes);
@@ -764,6 +812,7 @@ async function measureNotes() {
 }
 
 /* ================= Suggestion view ================= */
+// Convert raw model results into one UI state: no suggestion, a choice fork, a ghost completion, or a filter.
 function view() {
   const s = S.sugg;
   if (!s || S.mode !== "assist" || S.hidden) return { kind: "none", opts: [], ghost: "", fresh: false };
@@ -773,6 +822,7 @@ function view() {
 }
 
 /* ================= Edits ================= */
+// Pieces added by one suggestion/generation action share a group id and one human-credit claim.
 let groupSeq = 0;
 function pushUnit(u) {
   u.t = Math.round(now());
@@ -780,6 +830,7 @@ function pushUnit(u) {
   S.units.push(u);
 }
 function commitTyped(text) {
+  // Directly typed text is credited fully to the writer after its model surprisal is known.
   pushUnit({ text, src: "typed", keys: S.pendingKeys, bits: null, hbits: null });
   S.pendingKeys = 0;
   logEv("type", { text });
@@ -793,6 +844,7 @@ function commitChunk(text, src, claim, extra) {
 function commitMixed(prefix, suffix, src, claim, extra) {
   const selectionKeys = 1;
   if (prefix) {
+    // Keep characters the writer actually typed separate from the completion they accepted.
     S.pendingKeys = Math.max(0, S.pendingKeys - selectionKeys);
     commitTyped(prefix);
   }
@@ -802,6 +854,7 @@ function commitMixed(prefix, suffix, src, claim, extra) {
   }
 }
 function typeChar(c) {
+  // Buffer a word until a separator arrives, so it can be committed as a stable text fragment.
   if (c === "\r") return;
   if (c === "\n") { if (S.buffer.trim()) commitTyped(S.buffer); S.buffer = ""; commitTyped("\n"); return; }
   if (/\s/.test(c)) {
@@ -818,6 +871,7 @@ function typeChar(c) {
 }
 function afterChange(structural) {
   S.hidden = false;
+  // Only edits that changed committed text need a new score; every edit can change suggestions.
   if (structural) scheduleScore();
   refresh();
 }
@@ -828,6 +882,7 @@ function pick(i) {
   // Prefix bits: the letters typed so far in this word. The engine reports their probability
   // exactly (prefix_logprob); before its answer arrives, the shown options' total stands in.
   const prefixBits = partial ? bitsOf(Math.min(1, v.prefixMass != null ? v.prefixMass : Math.max(shown, o.prob))) : 0;
+  // Choice credit is the selected option's probability renormalized among options shown to the writer.
   const prefix = partial ? S.buffer.trim() : "";
   const suffix = o.text; S.buffer = "";
   commitMixed(prefix, suffix, "chose", prefixBits + bitsOf(o.prob / shown), {
@@ -852,6 +907,7 @@ function acceptGhost(all) {
   return true;
 }
 function backspace() {
+  // Delete from the unfinished buffer first; only then remove the last committed fragment.
   if (S.buffer.length) { S.buffer = S.buffer.slice(0, -1); return false; }
   const u = S.units.pop(); if (!u) return false;
   logEv("delete", { text: u.text, src: u.src });
@@ -879,6 +935,7 @@ function deleteSelection() {
 
 /* ================= Async refresh ================= */
 let suggTimer = null, suggCtl = null;
+// Suggestions are separate from scoring: this path updates the live candidate UI while the user types.
 function refresh() {
   if (S.mode !== "assist") { S.sugg = null; render(); return; }
   render();
@@ -906,6 +963,7 @@ function updateNotes() {
 }
 
 /* ================= Stats ================= */
+// Combine fragment-level draft scores with plan/chat scores for the meter and session summary.
 function stats() {
   let total = 0, human = 0, pending = 0;
   const by = { typed: 0, chose: 0, accepted: 0, generated: 0 };
@@ -919,6 +977,7 @@ function stats() {
   const words = (docText().match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) || []).length;
   const secs = S.startT !== null && S.lastT !== null ? (S.lastT - S.startT) / 1000 : 0;
   const nb = S.noteBits || 0;
+  // The first share includes the plan; the second also includes human and AI chat contributions.
   const control = total + nb > 0 ? (human + nb) / (total + nb) : 0;
   const sp = S.split || { writer: 0, assistant: 0 };
   const allHuman = human + nb + sp.writer, allBits = total + nb + sp.writer + sp.assistant;
@@ -932,11 +991,13 @@ function stats() {
 }
 
 /* ================= Rendering ================= */
+// These helpers are used whenever untrusted or model-provided text is inserted into HTML.
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = (x, d = 1) => Number.isFinite(x) ? x.toFixed(d) : "–";
 
 function renderDoc(v) {
+  // CSS classes preserve each fragment's source so it can be underlined and selected independently.
   const parts = S.units.map((u, i) => `<span class="u ${u.src}" data-i="${i}">${esc(u.text)}</span>`);
   if (!S.units.length && !S.buffer) parts.push(`<span class="placeholder">${S.mode === "generate" ? "Write your plan, then generate. " : "Click here and start typing. "}</span>`);
   parts.push(`<span class="buf">${esc(S.buffer)}</span><span class="caret"></span><span class="ghost">${esc(v.ghost)}</span>`);
@@ -975,6 +1036,7 @@ function renderSlots(v) {
     if (!o) { html.push(`<button class="slot empty" type="button" tabindex="-1" aria-hidden="true"><span class="k">&nbsp;</span><span class="w">&nbsp;</span></button>`); continue; }
     const raw = o.text;
     const word = raw.trim() ? raw.replace(/^[ \t]+/, "").replace(/\n/g, "↵") : (raw.includes("\n") ? "↵ new line" : "␣ space");
+    // The label shows raw probability; the small bar compares this option with the other visible options.
     const share = (o.prob || 0) / shown, pct = o.prob < 0.005 ? "<1%" : `${Math.round(o.prob * 100)}%`;
     html.push(`<button class="slot" type="button" data-pick="${i}" ${v.fresh ? "" : "disabled"} title="${esc(raw)} · p = ${(o.prob || 0).toExponential(2)} · ${fmt(bitsOf(o.prob || 1e-12))} bits from the model">
       <span class="k"><span>${pickLabel(i)}</span><span>${pct}</span></span>
@@ -1036,6 +1098,7 @@ function renderStrip() {
   const cols = S.units.filter(isVisibleUnit).map(u => {
     const label = u.text === "\n" ? "¶" : u.text.trim();
     if (u.bits == null || u.hbits == null) return `<div class="col ${u.src}" title="“${esc(label)}” · scoring…"><div class="bar pending" style="height:8px"></div><div class="lbl">${esc(label)}</div></div>`;
+    // Bar height is model surprisal; the solid inner portion is the writer-attributed share.
     const h = Math.min(u.bits, STRIP_MAX) / STRIP_MAX * STRIP_H;
     const hh = Math.min(u.hbits, u.bits, STRIP_MAX) / STRIP_MAX * STRIP_H;
     const srcName = { typed: "typed", chose: "chosen from options", accepted: "accepted grey text", generated: "generated" }[u.src];
@@ -1045,6 +1108,7 @@ function renderStrip() {
   el.innerHTML = cols.length ? cols.join("") : `<div class="strip-empty">Bars appear here as you write. Taller bars carry more information.</div>`;
   el.scrollLeft = el.scrollWidth;
 }
+// Build the portable JSON record from the same state used by the on-screen meter.
 function sessionLog() {
   const st = stats();
   return {
@@ -1076,6 +1140,7 @@ function renderNotesValue() {
   if (S.measureErr) { el.innerHTML = `<p class="hint" style="color:var(--gen)">${esc(S.measureErr)}</p>`; return; }
   const h = S.notesHistory; if (!h.length) { el.innerHTML = ""; return; }
   const r = h[h.length - 1];
+  // Keep the two bars on one scale so their lengths can be compared visually.
   const M = Math.max(r.without, r.with + Math.max(0, r.notesBits), 1);
   const pct = x => (100 * Math.max(0, x) / M).toFixed(1) + "%";
   const eff = Math.round(100 * r.efficiency);
@@ -1094,6 +1159,7 @@ function renderNotesValue() {
   </div>`;
 }
 function render() {
+  // Rendering is centralized so every state update refreshes all dependent parts of the interface.
   const v = view();
   renderDoc(v); renderStatus(v); renderSlots(v); renderStats(); renderStrip(); renderNotesValue(); renderLog();
   renderConn();
@@ -1104,6 +1170,7 @@ let composing = false;
 function onKeyDown(e) {
   if (composing) return;
   const v = view();
+  // Tab accepts model text; number keys choose a candidate; Escape hides suggestions.
   if (e.key === "Tab") {
     e.preventDefault(); markKey();
     if (S.mode !== "assist") { S.pendingKeys--; S.keystrokes--; return; }
@@ -1131,6 +1198,7 @@ function flash() {
   const el = $("slots"); el.animate && el.animate([{ transform: "translateX(-3px)" }, { transform: "translateX(3px)" }, { transform: "none" }], { duration: 160 });
 }
 function onInput() {
+  // IME input (for example, Chinese composition) is committed after compositionend, not mid-composition.
   if (composing) return;
   const cap = $("cap"), val = cap.value; cap.value = "";
   if (!val) return;
@@ -1146,6 +1214,7 @@ function onInput() {
 
 /* ================= Session control ================= */
 function resetSession() {
+  // Clear the draft, chat, counters, and scores while keeping the current mode, plan, and settings.
   Object.assign(S, { units: [], buffer: "", pendingKeys: 0, keystrokes: 0, events: [], startT: null, lastT: null, startedAt: new Date().toISOString(), sugg: null, hidden: false, err: null, warn: "", notesHistory: [], measureErr: null, chat: [], split: null });
   renderChat();
   updateNotes();
@@ -1161,6 +1230,7 @@ function setChatOpen(open) {
 }
 function renderChat() {
   const log = $("chatLog");
+  // S.split.turns contains only scorable messages, so skip temporary and failed messages in the same order.
   const turns = S.split ? S.split.turns : [];
   let k = 0;  // index among the turns the model reads (no placeholders or errors)
   log.innerHTML = S.chat.map(m => {
@@ -1176,6 +1246,7 @@ async function sendChat() {
   const box = $("chatBox");
   const text = box.value.trim();
   if (!text) return;
+  // Store the writer's turn first, then show a temporary assistant turn while the model responds.
   S.chat.push({ role: "user", content: text });
   box.value = ""; renderChat();
   const btn = $("chatForm").querySelector("button"); btn.disabled = true;
@@ -1183,6 +1254,7 @@ async function sendChat() {
   S.chat.push({ role: "assistant", content: "", thinking: true });
   renderChat();
   try {
+    // The reply can use the current plan and draft as context without inserting them into the chat log.
     const draft = docText().trim(), notes = S.notes.trim();
     const contextParts = [];
     if (notes) contextParts.push(`The writer's plan:\n${notes}`);
@@ -1222,6 +1294,7 @@ function retryChat(text) {
 /* ================= Wire up ================= */
 function bind() {
   const cap = $("cap");
+  // Connect page controls to the state-changing functions defined above.
   // Clicking blank space focuses the editor; dragging over the text selects words so they can be deleted (Simon).
   $("sheet").addEventListener("mousedown", e => {
     if (e.target.closest("button")) return;
@@ -1316,6 +1389,7 @@ function renderConn() {
     : `Can't reach the model server at ${S.settings.url}. Check your internet connection and try again.`;
 }
 async function connectServer() {
+  // Discover an available model first; scoring and suggestions stay disabled until this succeeds.
   S.settings.url = $("vurl").value.trim();
   S.connecting = true; render();
   try {
@@ -1331,6 +1405,7 @@ async function connectServer() {
   }
   S.connecting = false; render();
 }
+// Startup order: attach listeners, draw the initial state, then connect to the writing engine.
 bind();
 render();
 connectServer();
